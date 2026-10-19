@@ -85,7 +85,7 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 func main() {
 
 	game := &Game{
-		agents: make([]Agent, 5),
+		agents: make([]Agent, 100),
 	}
 	for i := range game.agents {
 		game.agents[i] = Agent{
