@@ -21,9 +21,9 @@ By running simulations, we analyse how each agent **interacts** depending on the
 ## Project Team
 
 - [C00295791 - Bartosz Liberda](https://github.com/BartoszLiberda)
-- [C00297672 - Ciaran O' Toole](https://www.github.com/octokatherine)
-- [C00302259 - Matvii Prokopovych](https://www.github.com/octokatherine)
-- [C00298638 - Samuel Geraghty](https://www.github.com/octokatherine)
+- [C00297672 - Ciaran O' Toole](https://github.com/phqsmophobia)
+- [C00302259 - Matvii Prokopovych](https://github.com/Matvii-Prokopovych)
+- [C00298638 - Samuel Geraghty](https://github.com/C00298638)
 
 
 ## References
