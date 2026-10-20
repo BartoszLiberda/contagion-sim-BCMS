@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"log"
 	"math/rand"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -17,15 +18,16 @@ type Agent struct {
 
 // Game Structure with the size of the "World" (width, height) and a slice of agents that are in the game
 type Game struct {
-	width  int
-	height int
-	agents []Agent
+	width     int
+	height    int
+	agents    []Agent
+	startTime time.Time
 }
 
 var pixelImage *ebiten.Image
 
 func init() {
-	pixelImage = ebiten.NewImage(1, 1)
+	pixelImage = ebiten.NewImage(3, 3)
 	pixelImage.Fill(color.White)
 }
 
@@ -66,6 +68,20 @@ func (g *Game) Update() error {
 		}
 	}
 
+	allInfected := true
+	for _, agent := range g.agents {
+		if !agent.infected {
+			allInfected = false
+			break
+		}
+	}
+
+	if allInfected {
+		end := time.Since(g.startTime)
+		log.Printf("Time Taken %v\n", end)
+		return ebiten.Termination
+	}
+
 	return nil
 }
 
@@ -89,13 +105,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return 500, 500
+	return 500, 550
 }
 
 func main() {
 
 	game := &Game{
-		agents: make([]Agent, 1000),
+		agents:    make([]Agent, 2000),
+		startTime: time.Now(),
 	}
 	for i := range game.agents {
 		game.agents[i] = Agent{
