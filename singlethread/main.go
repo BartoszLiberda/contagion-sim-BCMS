@@ -1,11 +1,11 @@
 package main
 
 import (
-	"image/color"
 	"log"
 	"math/rand"
 	"time"
 
+	"github.com/bartoszliberda/contagion-sim-BCMS/gui"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -18,39 +18,33 @@ type Agent struct {
 
 // Game Structure with the size of the "World" (width, height) and a slice of agents that are in the game
 type Game struct {
-	width     int
-	height    int
 	agents    []Agent
 	startTime time.Time
-}
-
-var pixelImage *ebiten.Image
-
-func init() {
-	pixelImage = ebiten.NewImage(3, 3)
-	pixelImage.Fill(color.White)
+	ticks     int
+	ui        *gui.GUI
+	uiAgents  []gui.Agent
 }
 
 func (g *Game) Update() error {
+	g.ticks++
+
 	// Agent movement logic (move a random direction by 1 on every turn)
+	worldLimit := gui.WorldSize - gui.AgentSize
 	for i := range g.agents {
-		n := rand.Intn(4)
-		if n == 0 {
-			if g.agents[i].Y < 500 {
+		switch rand.Intn(4) {
+		case 0:
+			if g.agents[i].Y < worldLimit {
 				g.agents[i].Y += 1
 			}
-		}
-		if n == 2 {
+		case 1:
+			if g.agents[i].X < worldLimit {
+				g.agents[i].X += 1
+			}
+		case 2:
 			if g.agents[i].Y > 0 {
 				g.agents[i].Y -= 1
 			}
-		}
-		if n == 1 {
-			if g.agents[i].X < 500 {
-				g.agents[i].X += 1
-			}
-		}
-		if n == 3 {
+		case 3:
 			if g.agents[i].X > 0 {
 				g.agents[i].X -= 1
 			}
@@ -86,44 +80,46 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	op := &ebiten.DrawImageOptions{}
-
-	for _, agent := range g.agents {
-		op.GeoM.Reset()
-		op.GeoM.Translate(float64(agent.X), float64(agent.Y))
-
-		op.ColorScale.Reset()
-		// Logic for changing agent color (red for infected, white for not infected)
-		if agent.infected {
-			op.ColorScale.ScaleWithColor(color.RGBA{255, 0, 0, 255})
-		} else {
-			op.ColorScale.ScaleWithColor(color.RGBA{255, 255, 255, 255})
-		}
-
-		screen.DrawImage(pixelImage, op)
+	for i, agent := range g.agents {
+		g.uiAgents[i] = gui.Agent{X: agent.X, Y: agent.Y, Infected: agent.infected}
 	}
+	g.ui.Draw(screen, gui.State{
+		Agents:    g.uiAgents,
+		Ticks:     g.ticks,
+		Elapsed:   time.Since(g.startTime),
+		ModelName: "SINGLE-THREAD MODEL",
+	})
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return 500, 550
+	return g.ui.Layout(outsideWidth, outsideHeight)
 }
 
 func main() {
+	ui, err := gui.New()
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	game := &Game{
 		agents:    make([]Agent, 2000),
 		startTime: time.Now(),
+		ui:        ui,
+		uiAgents:  make([]gui.Agent, 2000),
 	}
 	for i := range game.agents {
 		game.agents[i] = Agent{
-			X: rand.Intn(500),
-			Y: rand.Intn(500),
+			X: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
+			Y: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
 		}
 	}
 	// Currently set 1 agent(10) to be infected at the beginning of the game
 	game.agents[10].infected = true
+	game.agents[12].infected = true
+	game.agents[20].infected = true
+	game.agents[80].infected = true
 
-	ebiten.SetWindowSize(600, 600)
+	ebiten.SetWindowSize(1280, 800)
 	ebiten.SetWindowTitle("Agent Contagion Simulation (Single Thread)")
 	if err := ebiten.RunGame(game); err != nil {
 		log.Fatal(err)
