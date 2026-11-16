@@ -9,6 +9,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+const agentCount = 2500
+
 // Agent Structure with Position(X and Y) and weather they are infected or not
 type Agent struct {
 	X        int
@@ -18,11 +20,12 @@ type Agent struct {
 
 // Game Structure with the size of the "World" (width, height) and a slice of agents that are in the game
 type Game struct {
-	agents    []Agent
-	startTime time.Time
-	ticks     int
-	ui        *gui.GUI
-	uiAgents  []gui.Agent
+	agents         []Agent
+	infectedAgents []Agent
+	startTime      time.Time
+	ticks          int
+	ui             *gui.GUI
+	uiAgents       []gui.Agent
 }
 
 func (g *Game) Update() error {
@@ -30,35 +33,25 @@ func (g *Game) Update() error {
 
 	// Agent movement logic (move a random direction by 1 on every turn)
 	worldLimit := gui.WorldSize - gui.AgentSize
-	for i := range g.agents {
-		switch rand.Intn(4) {
-		case 0:
-			if g.agents[i].Y < worldLimit {
-				g.agents[i].Y += 1
-			}
-		case 1:
-			if g.agents[i].X < worldLimit {
-				g.agents[i].X += 1
-			}
-		case 2:
-			if g.agents[i].Y > 0 {
-				g.agents[i].Y -= 1
-			}
-		case 3:
-			if g.agents[i].X > 0 {
-				g.agents[i].X -= 1
-			}
-		}
-	}
-	// Agent collison & infection logic (If any agents touch by being at the same location, theres currently a 50% chance of and infected agent infecting another)
-	for i := range g.agents {
-		for j := range g.agents {
-			if g.agents[i].X == g.agents[j].X && g.agents[i].Y == g.agents[j].Y {
+	moveAgents(g.agents, worldLimit)
+	moveAgents(g.infectedAgents, worldLimit)
+
+	// Agent collision & infection logic
+	for i := range g.infectedAgents {
+		for j := 0; j < len(g.agents); {
+			if g.infectedAgents[i].X == g.agents[j].X && g.infectedAgents[i].Y == g.agents[j].Y {
 				infectedChance := rand.Intn(100)
-				if g.agents[i].infected && infectedChance > 50 {
-					g.agents[j].infected = true
+				if infectedChance > 50 {
+					infectedAgent := g.agents[j]
+					infectedAgent.infected = true
+					g.infectedAgents = append(g.infectedAgents, infectedAgent)
+
+					g.agents[j] = g.agents[len(g.agents)-1]
+					g.agents = g.agents[:len(g.agents)-1]
+					continue
 				}
 			}
+			j++
 		}
 	}
 
@@ -79,9 +72,36 @@ func (g *Game) Update() error {
 	return nil
 }
 
+func moveAgents(agents []Agent, worldLimit int) {
+	for i := range agents {
+		switch rand.Intn(4) {
+		case 0:
+			if agents[i].Y < worldLimit {
+				agents[i].Y += 1
+			}
+		case 1:
+			if agents[i].X < worldLimit {
+				agents[i].X += 1
+			}
+		case 2:
+			if agents[i].Y > 0 {
+				agents[i].Y -= 1
+			}
+		case 3:
+			if agents[i].X > 0 {
+				agents[i].X -= 1
+			}
+		}
+	}
+}
+
 func (g *Game) Draw(screen *ebiten.Image) {
-	for i, agent := range g.agents {
-		g.uiAgents[i] = gui.Agent{X: agent.X, Y: agent.Y, Infected: agent.infected}
+	g.uiAgents = g.uiAgents[:0]
+	for _, agent := range g.agents {
+		g.uiAgents = append(g.uiAgents, gui.Agent{X: agent.X, Y: agent.Y, Infected: agent.infected})
+	}
+	for _, agent := range g.infectedAgents {
+		g.uiAgents = append(g.uiAgents, gui.Agent{X: agent.X, Y: agent.Y, Infected: agent.infected})
 	}
 	g.ui.Draw(screen, gui.State{
 		Agents:    g.uiAgents,
@@ -102,22 +122,25 @@ func main() {
 	}
 
 	game := &Game{
-		agents:    make([]Agent, 2000),
-		startTime: time.Now(),
-		ui:        ui,
-		uiAgents:  make([]gui.Agent, 2000),
+		agents:         make([]Agent, 0, agentCount),
+		infectedAgents: make([]Agent, 0, 4),
+		startTime:      time.Now(),
+		ui:             ui,
+		uiAgents:       make([]gui.Agent, 0, agentCount),
 	}
-	for i := range game.agents {
-		game.agents[i] = Agent{
+	for i := 0; i < agentCount; i++ {
+		agent := Agent{
 			X: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
 			Y: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
 		}
+		switch i {
+		case 10, 12, 20, 80:
+			agent.infected = true
+			game.infectedAgents = append(game.infectedAgents, agent)
+		default:
+			game.agents = append(game.agents, agent)
+		}
 	}
-	// Currently set 1 agent(10) to be infected at the beginning of the game
-	game.agents[10].infected = true
-	game.agents[12].infected = true
-	game.agents[20].infected = true
-	game.agents[80].infected = true
 
 	ebiten.SetWindowSize(1280, 800)
 	ebiten.SetWindowTitle("Agent Contagion Simulation (Single Thread)")
