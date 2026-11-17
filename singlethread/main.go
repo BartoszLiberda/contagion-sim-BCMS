@@ -158,7 +158,8 @@ func LoadGrid(path string) [][]int {
 }
 
 func main() {
-	ui, err := gui.New()
+	GridMap := "assets/Map Mask.png"
+	ui, err := gui.New(GridMap)
 	if err != nil {
 		log.Fatal(err)
 	}
