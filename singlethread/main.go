@@ -1,8 +1,10 @@
 package main
 
 import (
+	"image/png"
 	"log"
 	"math/rand"
+	"os"
 	"time"
 
 	"github.com/bartoszliberda/contagion-sim-BCMS/gui"
@@ -115,12 +117,48 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return g.ui.Layout(outsideWidth, outsideHeight)
 }
 
+func LoadGrid(path string) [][]int {
+	//open map file
+	file, fail := os.Open(path)
+	if fail != nil {
+		//if failed to open
+		panic(fail)
+	}
+
+	img, err := png.Decode(file)
+
+	if err != nil {
+		//if fail to decode
+		file.Close()
+		panic(err)
+	}
+	//close when done so we dont hog memory
+	file.Close()
+	//get bounds of mask
+	bounds := img.Bounds()
+	w, h := bounds.Max.X, bounds.Max.Y
+	mapgrid := make([][]int, h)
+	const grey = 128
+	for i := 0; i < h; i++ {
+		mapgrid[i] = make([]int, w)
+		for j := 0; j < w; j++ {
+			red, green, blue, _ := img.At(j, i).RGBA()
+			//if its above or below grey, see if closer to
+			// white or black, if white we store a 1
+			if red > grey && green > grey && blue > grey {
+				mapgrid[i][j] = 1
+			}
+		}
+	}
+	return mapgrid
+}
+
 func main() {
 	ui, err := gui.New()
 	if err != nil {
 		log.Fatal(err)
 	}
-
+	//var walkable, e = LoadGrid("assets/Map Mask.png")
 	game := &Game{
 		agents:         make([]Agent, 0, agentCount),
 		infectedAgents: make([]Agent, 0, 4),
