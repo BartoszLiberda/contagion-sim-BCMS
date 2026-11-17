@@ -129,11 +129,15 @@ func LoadGrid(path string) [][]int {
 
 	if err != nil {
 		//if fail to decode
-		file.Close()
+		if err := file.Close(); err != nil {
+			panic(err)
+		}
 		panic(err)
 	}
-	//close when done so we dont hog memory
-	file.Close()
+	//close when done so we don't hog memory
+	if err := file.Close(); err != nil {
+		panic(err)
+	}
 	//get bounds of mask
 	bounds := img.Bounds()
 	w, h := bounds.Max.X, bounds.Max.Y
