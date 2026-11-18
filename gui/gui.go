@@ -1,5 +1,6 @@
 package gui
 
+//required imports
 import (
 	"bytes"
 	"image"
