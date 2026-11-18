@@ -183,9 +183,9 @@ func isAllowedWalk(walkable [][]int, x, y int) bool {
 
 func main() {
 	GridMap := "assets/Map Mask.png"
-	//MapOverlay := "assets/Map.png"
+	MapTexture := "assets/Map.png"
 	walkableSections := LoadGrid(GridMap)
-	ui, err := gui.New(GridMap)
+	ui, err := gui.New(MapTexture)
 	if err != nil {
 		log.Fatal(err)
 	}

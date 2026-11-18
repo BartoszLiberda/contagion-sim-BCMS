@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	_ "image/png"
 	"os"
 	"strconv"
 	"time"
@@ -135,7 +136,7 @@ func (g *GUI) Draw(screen *ebiten.Image, state State) {
 }
 
 // Layout returns the fixed logical size used by the GUI.
-func (g *GUI) Layout(outsideWidth, outsideHeight int) (int, int) {
+func (g *GUI) Layout(_, _ int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 
