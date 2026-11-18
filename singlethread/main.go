@@ -124,9 +124,7 @@ func LoadGrid(path string) [][]int {
 		//if failed to open
 		panic(fail)
 	}
-
 	img, err := png.Decode(file)
-
 	if err != nil {
 		//if fail to decode
 		if err := file.Close(); err != nil {
@@ -140,13 +138,16 @@ func LoadGrid(path string) [][]int {
 	}
 	//get bounds of mask
 	bounds := img.Bounds()
-	w, h := bounds.Max.X, bounds.Max.Y
-	mapgrid := make([][]int, h)
+	W, H := bounds.Dx(), bounds.Dy()
+	size := gui.WorldSize
+	mapgrid := make([][]int, size)
 	const grey = 128
-	for i := 0; i < h; i++ {
-		mapgrid[i] = make([]int, w)
-		for j := 0; j < w; j++ {
-			red, green, blue, _ := img.At(j, i).RGBA()
+	for i := 0; i < size; i++ {
+		mapgrid[i] = make([]int, size)
+		Y := bounds.Min.Y + (i * H / size)
+		for j := 0; j < size; j++ {
+			X := bounds.Min.X + (j * W / size)
+			red, green, blue, _ := img.At(X, Y).RGBA()
 			//if its above or below grey, see if closer to
 			// white or black, if white we store a 1
 			if red > grey && green > grey && blue > grey {
