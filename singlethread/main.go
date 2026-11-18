@@ -184,7 +184,7 @@ func isAllowedWalk(walkable [][]int, x, y int) bool {
 func main() {
 	GridMap := "assets/Map Mask.png"
 	//MapOverlay := "assets/Map.png"
-	walkablearea := LoadGrid(GridMap)
+	walkableSections := LoadGrid(GridMap)
 	ui, err := gui.New(GridMap)
 	if err != nil {
 		log.Fatal(err)
@@ -194,7 +194,7 @@ func main() {
 		agents:         make([]Agent, 0, agentCount),
 		infectedAgents: make([]Agent, 0, 4),
 		startTime:      time.Now(),
-		walkableArea:   walkablearea,
+		walkableArea:   walkableSections,
 		ui:             ui,
 		uiAgents:       make([]gui.Agent, 0, agentCount),
 	}
@@ -204,7 +204,7 @@ func main() {
 		for {
 			x = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
 			y = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
-			if isAllowedWalk(walkablearea, x, y) {
+			if isAllowedWalk(walkableSections, x, y) {
 				break
 			}
 		}
