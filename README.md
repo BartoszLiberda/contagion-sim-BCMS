@@ -29,3 +29,5 @@ By running simulations, we analyse how each agent **interacts** depending on the
 ## References
 1. [Le Nguyen, Agent-Based Disease Modeling, Medium July 31st 2023](https://medium.com/@ln8378/simulation-102-agent-based-disease-modeling-17307f2de2f3 "Simulation 102: Agent-Based Disease Modeling.") Accessed By: Ciaran O' Toole, 19/10/2026
 2. [Ebitengine, Game of Life. Ebitengine.](https://ebitengine.org/en/examples/life.html "Simulation 102: Agent-Based Disease Modeling.") Accessed By: Bartosz Liberda, Ciaran O' Toole, Matvii Prokopovych, Samuel Geraghty, 19/10/2026
+3. [Go, Go image Documentation, Go](https://pkg.go.dev/image "Go image Documentation") Accessed By:  Ciaran O' Toole 16/11/2026
+

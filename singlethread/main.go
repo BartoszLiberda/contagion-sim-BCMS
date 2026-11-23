@@ -1,14 +1,17 @@
 package main
 
 import (
+	"image/png"
 	"log"
 	"math/rand"
+	"os"
 	"time"
 
 	"github.com/bartoszliberda/contagion-sim-BCMS/gui"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// total agents
 const agentCount = 2500
 
 // Agent Structure with Position(X and Y) and weather they are infected or not
@@ -24,6 +27,7 @@ type Game struct {
 	infectedAgents []Agent
 	startTime      time.Time
 	ticks          int
+	walkableArea   [][]int
 	ui             *gui.GUI
 	uiAgents       []gui.Agent
 }
@@ -33,8 +37,8 @@ func (g *Game) Update() error {
 
 	// Agent movement logic (move a random direction by 1 on every turn)
 	worldLimit := gui.WorldSize - gui.AgentSize
-	moveAgents(g.agents, worldLimit)
-	moveAgents(g.infectedAgents, worldLimit)
+	moveAgents(g.agents, worldLimit, g.walkableArea)
+	moveAgents(g.infectedAgents, worldLimit, g.walkableArea)
 
 	// Agent collision & infection logic
 	for i := range g.infectedAgents {
@@ -72,25 +76,33 @@ func (g *Game) Update() error {
 	return nil
 }
 
-func moveAgents(agents []Agent, worldLimit int) {
+func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 	for i := range agents {
+		newX := agents[i].X
+		newY := agents[i].Y
 		switch rand.Intn(4) {
 		case 0:
-			if agents[i].Y < worldLimit {
-				agents[i].Y += 1
+			if newY < worldLimit {
+				newY += 1
 			}
 		case 1:
-			if agents[i].X < worldLimit {
-				agents[i].X += 1
+			if newX < worldLimit {
+				newX += 1
 			}
 		case 2:
-			if agents[i].Y > 0 {
-				agents[i].Y -= 1
+			if newY > 0 {
+				newY -= 1
 			}
 		case 3:
-			if agents[i].X > 0 {
-				agents[i].X -= 1
+			if newX > 0 {
+				newX -= 1
 			}
+		}
+
+		// Only move if the destination is white (1)
+		if isAllowedWalk(walkableArea, newX, newY) {
+			agents[i].X = newX
+			agents[i].Y = newY
 		}
 	}
 }
@@ -115,23 +127,91 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return g.ui.Layout(outsideWidth, outsideHeight)
 }
 
+func LoadGrid(path string) [][]int {
+	//open map file
+	file, fail := os.Open(path)
+	if fail != nil {
+		//if failed to open
+		panic(fail)
+	}
+	img, err := png.Decode(file)
+	if err != nil {
+		//if fail to decode
+		if err := file.Close(); err != nil {
+			panic(err)
+		}
+		panic(err)
+	}
+	//close when done so we don't hog memory
+	if err := file.Close(); err != nil {
+		panic(err)
+	}
+	//get bounds of mask
+	bounds := img.Bounds()
+	W, H := bounds.Dx(), bounds.Dy()
+	size := gui.WorldSize
+	mapgrid := make([][]int, size)
+	const grey = 32768
+	for i := range size {
+		mapgrid[i] = make([]int, size)
+		Y := bounds.Min.Y + (i * H / size)
+		for j := range size {
+			X := bounds.Min.X + (j * W / size)
+			red, green, blue, _ := img.At(X, Y).RGBA()
+			//if its above or below grey, see if closer to
+			// white or black, if white we store a 1
+			if red > grey && green > grey && blue > grey {
+				mapgrid[i][j] = 1
+			}
+		}
+	}
+	return mapgrid
+}
+
+func isAllowedWalk(walkable [][]int, x, y int) bool {
+	// Loop through every pixel of the agent and check what its on (white or black)
+	for dy := range gui.AgentSize {
+		for dx := range gui.AgentSize {
+			// If any pixel is on a 0 (black), the agent can't be there
+			if walkable[y+dy][x+dx] == 0 {
+				return false
+			}
+		}
+	}
+	// all were 1 (white)
+	return true
+}
+
 func main() {
-	ui, err := gui.New()
+	GridMap := "assets/Map Mask.png"
+	MapTexture := "assets/Map.png"
+	walkableSections := LoadGrid(GridMap)
+	ui, err := gui.New(MapTexture)
 	if err != nil {
 		log.Fatal(err)
 	}
-
+	//var walkable, e = LoadGrid("assets/Map Mask.png")
 	game := &Game{
 		agents:         make([]Agent, 0, agentCount),
 		infectedAgents: make([]Agent, 0, 4),
 		startTime:      time.Now(),
+		walkableArea:   walkableSections,
 		ui:             ui,
 		uiAgents:       make([]gui.Agent, 0, agentCount),
 	}
-	for i := 0; i < agentCount; i++ {
+	for i := range agentCount {
+		var x int
+		var y int
+		for {
+			x = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
+			y = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
+			if isAllowedWalk(walkableSections, x, y) {
+				break
+			}
+		}
 		agent := Agent{
-			X: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
-			Y: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
+			X: x,
+			Y: y,
 		}
 		switch i {
 		case 10, 12, 20, 80:
