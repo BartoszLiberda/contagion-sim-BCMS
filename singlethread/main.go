@@ -1,13 +1,12 @@
 package main
 
 import (
-	"image/png"
 	"log"
 	"math/rand"
-	"os"
 	"time"
 
 	"github.com/bartoszliberda/contagion-sim-BCMS/gui"
+	"github.com/bartoszliberda/contagion-sim-BCMS/pathing"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -100,7 +99,7 @@ func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 		}
 
 		// Only move if the destination is white (1)
-		if isAllowedWalk(walkableArea, newX, newY) {
+		if pathing.IsAllowedWalk(walkableArea, newX, newY) {
 			agents[i].X = newX
 			agents[i].Y = newY
 		}
@@ -127,65 +126,10 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return g.ui.Layout(outsideWidth, outsideHeight)
 }
 
-func LoadGrid(path string) [][]int {
-	//open map file
-	file, fail := os.Open(path)
-	if fail != nil {
-		//if failed to open
-		panic(fail)
-	}
-	img, err := png.Decode(file)
-	if err != nil {
-		//if fail to decode
-		if err := file.Close(); err != nil {
-			panic(err)
-		}
-		panic(err)
-	}
-	//close when done so we don't hog memory
-	if err := file.Close(); err != nil {
-		panic(err)
-	}
-	//get bounds of mask
-	bounds := img.Bounds()
-	W, H := bounds.Dx(), bounds.Dy()
-	size := gui.WorldSize
-	mapgrid := make([][]int, size)
-	const grey = 32768
-	for i := range size {
-		mapgrid[i] = make([]int, size)
-		Y := bounds.Min.Y + (i * H / size)
-		for j := range size {
-			X := bounds.Min.X + (j * W / size)
-			red, green, blue, _ := img.At(X, Y).RGBA()
-			//if its above or below grey, see if closer to
-			// white or black, if white we store a 1
-			if red > grey && green > grey && blue > grey {
-				mapgrid[i][j] = 1
-			}
-		}
-	}
-	return mapgrid
-}
-
-func isAllowedWalk(walkable [][]int, x, y int) bool {
-	// Loop through every pixel of the agent and check what its on (white or black)
-	for dy := range gui.AgentSize {
-		for dx := range gui.AgentSize {
-			// If any pixel is on a 0 (black), the agent can't be there
-			if walkable[y+dy][x+dx] == 0 {
-				return false
-			}
-		}
-	}
-	// all were 1 (white)
-	return true
-}
-
 func main() {
 	GridMap := "assets/Map Mask.png"
 	MapTexture := "assets/Map.png"
-	walkableSections := LoadGrid(GridMap)
+	walkableSections := pathing.LoadGrid(GridMap)
 	ui, err := gui.New(MapTexture)
 	if err != nil {
 		log.Fatal(err)
@@ -205,7 +149,7 @@ func main() {
 		for {
 			x = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
 			y = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
-			if isAllowedWalk(walkableSections, x, y) {
+			if pathing.IsAllowedWalk(walkableSections, x, y) {
 				break
 			}
 		}
