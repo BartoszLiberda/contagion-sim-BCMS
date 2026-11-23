@@ -20,7 +20,7 @@ const (
 	ScreenWidth  = 960
 	ScreenHeight = 600
 	WorldSize    = 560
-	AgentSize    = 4
+	AgentSize    = 2
 	worldX       = 24
 	worldY       = 20
 	panelX       = 616
