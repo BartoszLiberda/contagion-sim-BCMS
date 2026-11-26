@@ -11,7 +11,7 @@ import (
 )
 
 // total agents
-const agentCount = 2500
+const agentCount = 25000
 
 // Agent Structure with Position(X and Y) and weather they are infected or not
 type Agent struct {
