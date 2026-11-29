@@ -14,9 +14,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
-// total agents
-const agentCount = 2500
-
 // Agent Structure with Position(X and Y) and weather they are infected or not
 type Agent struct {
 	X        int
