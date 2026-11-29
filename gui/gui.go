@@ -35,10 +35,11 @@ type Agent struct {
 
 // State contains a snapshot of the simulation data needed to render one frame.
 type State struct {
-	Agents    []Agent
-	Ticks     int
-	Elapsed   time.Duration
-	ModelName string
+	Agents     []Agent
+	Ticks      int
+	Elapsed    time.Duration
+	ModelName  string
+	MapVisible bool
 }
 
 // GUI renders the shared simulation scene and status panel.
@@ -84,15 +85,17 @@ func New(GridMap string) (*GUI, error) {
 // while this method is running.
 func (g *GUI) Draw(screen *ebiten.Image, state State) {
 	screen.Fill(color.RGBA{R: 13, G: 20, B: 28, A: 255})
-	Map := &ebiten.DrawImageOptions{}
-	//resize from 2050x2050 to 560x560
-	bounds := g.mapImage.Bounds()
-	X := float64(WorldSize) / float64(bounds.Dx())
-	Y := float64(WorldSize) / float64(bounds.Dy())
-	Map.GeoM.Scale(X, Y)
-	Map.GeoM.Translate(float64(worldX), float64(worldY))
-	screen.DrawImage(g.mapImage, Map)
-	vector.StrokeRect(screen, worldX, worldY, WorldSize, WorldSize, 1, color.RGBA{R: 48, G: 66, B: 77, A: 255}, false)
+	if state.MapVisible {
+		Map := &ebiten.DrawImageOptions{}
+		//resize from 2050x2050 to 560x560
+		bounds := g.mapImage.Bounds()
+		X := float64(WorldSize) / float64(bounds.Dx())
+		Y := float64(WorldSize) / float64(bounds.Dy())
+		Map.GeoM.Scale(X, Y)
+		Map.GeoM.Translate(float64(worldX), float64(worldY))
+		screen.DrawImage(g.mapImage, Map)
+		vector.StrokeRect(screen, worldX, worldY, WorldSize, WorldSize, 1, color.RGBA{R: 48, G: 66, B: 77, A: 255}, false)
+	}
 	vector.FillRect(screen, panelX, 20, 320, 560, color.RGBA{R: 24, G: 35, B: 45, A: 255}, false)
 
 	op := &ebiten.DrawImageOptions{}

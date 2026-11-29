@@ -1,17 +1,21 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"math/rand"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/bartoszliberda/contagion-sim-BCMS/gui"
 	"github.com/bartoszliberda/contagion-sim-BCMS/pathing"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 // total agents
-const agentCount = 25000
+const agentCount = 2500
 
 // Agent Structure with Position(X and Y) and weather they are infected or not
 type Agent struct {
@@ -29,10 +33,15 @@ type Game struct {
 	walkableArea   [][]int
 	ui             *gui.GUI
 	uiAgents       []gui.Agent
+	mapVisible     bool
 }
 
 func (g *Game) Update() error {
 	g.ticks++
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyX) {
+		g.mapVisible = !g.mapVisible
+	}
 
 	// Agent movement logic (move a random direction by 1 on every turn)
 	worldLimit := gui.WorldSize - gui.AgentSize
@@ -67,8 +76,8 @@ func (g *Game) Update() error {
 	}
 
 	if allInfected {
-		end := time.Since(g.startTime)
-		log.Printf("Time Taken %v\n", end)
+		elapsedSeconds := time.Since(g.startTime).Seconds()
+		fmt.Println(elapsedSeconds, ",", g.ticks)
 		return ebiten.Termination
 	}
 
@@ -115,10 +124,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.uiAgents = append(g.uiAgents, gui.Agent{X: agent.X, Y: agent.Y, Infected: agent.infected})
 	}
 	g.ui.Draw(screen, gui.State{
-		Agents:    g.uiAgents,
-		Ticks:     g.ticks,
-		Elapsed:   time.Since(g.startTime),
-		ModelName: "SINGLE-THREAD MODEL",
+		Agents:     g.uiAgents,
+		Ticks:      g.ticks,
+		Elapsed:    time.Since(g.startTime),
+		ModelName:  "SINGLE-THREAD MODEL",
+		MapVisible: g.mapVisible,
 	})
 }
 
@@ -127,6 +137,15 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 }
 
 func main() {
+	if len(os.Args) < 2 {
+		log.Fatal("usage: singlethread <agent-count>")
+	}
+
+	agentCount, err := strconv.Atoi(os.Args[1])
+	if err != nil || agentCount < 1 {
+		log.Fatal("agent-count must be a positive integer")
+	}
+
 	GridMap := "assets/Map Mask.png"
 	MapTexture := "assets/Map.png"
 	walkableSections := pathing.LoadGrid(GridMap)
@@ -142,6 +161,7 @@ func main() {
 		walkableArea:   walkableSections,
 		ui:             ui,
 		uiAgents:       make([]gui.Agent, 0, agentCount),
+		mapVisible:     true,
 	}
 	for i := range agentCount {
 		var x int
