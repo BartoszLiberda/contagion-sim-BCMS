@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/png"
+	_ "image/png"
 	"log"
 	"math/rand"
 	"os"
