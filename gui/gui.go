@@ -1,8 +1,12 @@
 package gui
 
+//required imports
 import (
 	"bytes"
+	"image"
 	"image/color"
+	_ "image/png"
+	"os"
 	"strconv"
 	"time"
 
@@ -16,7 +20,7 @@ const (
 	ScreenWidth  = 960
 	ScreenHeight = 600
 	WorldSize    = 560
-	AgentSize    = 4
+	AgentSize    = 2
 	worldX       = 24
 	worldY       = 20
 	panelX       = 616
@@ -31,10 +35,11 @@ type Agent struct {
 
 // State contains a snapshot of the simulation data needed to render one frame.
 type State struct {
-	Agents    []Agent
-	Ticks     int
-	Elapsed   time.Duration
-	ModelName string
+	Agents     []Agent
+	Ticks      int
+	Elapsed    time.Duration
+	ModelName  string
+	MapVisible bool
 }
 
 // GUI renders the shared simulation scene and status panel.
@@ -42,15 +47,29 @@ type GUI struct {
 	fontFace   *text.GoTextFace
 	titleFace  *text.GoTextFace
 	agentImage *ebiten.Image
+	mapImage   *ebiten.Image
 }
 
 // New loads the GUI font and creates reusable rendering resources.
-func New() (*GUI, error) {
+func New(GridMap string) (*GUI, error) {
 	fontSource, err := text.NewGoTextFaceSource(bytes.NewReader(fonts.MPlus1pRegular_ttf))
 	if err != nil {
 		return nil, err
 	}
+	file, err := os.Open(GridMap)
+	if err != nil {
+		return nil, err
+	}
 
+	img, _, err := image.Decode(file)
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
 	agentImage := ebiten.NewImage(AgentSize, AgentSize)
 	agentImage.Fill(color.White)
 
@@ -58,6 +77,7 @@ func New() (*GUI, error) {
 		fontFace:   &text.GoTextFace{Source: fontSource, Size: 20},
 		titleFace:  &text.GoTextFace{Source: fontSource, Size: 26},
 		agentImage: agentImage,
+		mapImage:   ebiten.NewImageFromImage(img),
 	}, nil
 }
 
@@ -65,8 +85,17 @@ func New() (*GUI, error) {
 // while this method is running.
 func (g *GUI) Draw(screen *ebiten.Image, state State) {
 	screen.Fill(color.RGBA{R: 13, G: 20, B: 28, A: 255})
-	vector.FillRect(screen, worldX, worldY, WorldSize, WorldSize, color.RGBA{R: 20, G: 31, B: 40, A: 255}, false)
-	vector.StrokeRect(screen, worldX, worldY, WorldSize, WorldSize, 1, color.RGBA{R: 48, G: 66, B: 77, A: 255}, false)
+	if state.MapVisible {
+		Map := &ebiten.DrawImageOptions{}
+		//resize from 2050x2050 to 560x560
+		bounds := g.mapImage.Bounds()
+		X := float64(WorldSize) / float64(bounds.Dx())
+		Y := float64(WorldSize) / float64(bounds.Dy())
+		Map.GeoM.Scale(X, Y)
+		Map.GeoM.Translate(float64(worldX), float64(worldY))
+		screen.DrawImage(g.mapImage, Map)
+		vector.StrokeRect(screen, worldX, worldY, WorldSize, WorldSize, 1, color.RGBA{R: 48, G: 66, B: 77, A: 255}, false)
+	}
 	vector.FillRect(screen, panelX, 20, 320, 560, color.RGBA{R: 24, G: 35, B: 45, A: 255}, false)
 
 	op := &ebiten.DrawImageOptions{}
@@ -111,7 +140,7 @@ func (g *GUI) Draw(screen *ebiten.Image, state State) {
 }
 
 // Layout returns the fixed logical size used by the GUI.
-func (g *GUI) Layout(outsideWidth, outsideHeight int) (int, int) {
+func (g *GUI) Layout(_, _ int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 

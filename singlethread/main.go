@@ -1,18 +1,18 @@
 package main
 
 import (
-	"image/png"
-	_ "image/png"
+	"fmt"
 	"log"
 	"math/rand"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/bartoszliberda/contagion-sim-BCMS/gui"
+	"github.com/bartoszliberda/contagion-sim-BCMS/pathing"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
-
-const agentCount = 2500
 
 // Agent Structure with Position(X and Y) and weather they are infected or not
 type Agent struct {
@@ -27,17 +27,23 @@ type Game struct {
 	infectedAgents []Agent
 	startTime      time.Time
 	ticks          int
+	walkableArea   [][]int
 	ui             *gui.GUI
 	uiAgents       []gui.Agent
+	mapVisible     bool
 }
 
 func (g *Game) Update() error {
 	g.ticks++
 
+	if inpututil.IsKeyJustPressed(ebiten.KeyX) {
+		g.mapVisible = !g.mapVisible
+	}
+
 	// Agent movement logic (move a random direction by 1 on every turn)
 	worldLimit := gui.WorldSize - gui.AgentSize
-	moveAgents(g.agents, worldLimit)
-	moveAgents(g.infectedAgents, worldLimit)
+	moveAgents(g.agents, worldLimit, g.walkableArea)
+	moveAgents(g.infectedAgents, worldLimit, g.walkableArea)
 
 	// Agent collision & infection logic
 	for i := range g.infectedAgents {
@@ -67,33 +73,41 @@ func (g *Game) Update() error {
 	}
 
 	if allInfected {
-		end := time.Since(g.startTime)
-		log.Printf("Time Taken %v\n", end)
+		elapsedSeconds := time.Since(g.startTime).Seconds()
+		fmt.Println(elapsedSeconds, ",", g.ticks)
 		return ebiten.Termination
 	}
 
 	return nil
 }
 
-func moveAgents(agents []Agent, worldLimit int) {
+func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 	for i := range agents {
+		newX := agents[i].X
+		newY := agents[i].Y
 		switch rand.Intn(4) {
 		case 0:
-			if agents[i].Y < worldLimit {
-				agents[i].Y += 1
+			if newY < worldLimit {
+				newY += 1
 			}
 		case 1:
-			if agents[i].X < worldLimit {
-				agents[i].X += 1
+			if newX < worldLimit {
+				newX += 1
 			}
 		case 2:
-			if agents[i].Y > 0 {
-				agents[i].Y -= 1
+			if newY > 0 {
+				newY -= 1
 			}
 		case 3:
-			if agents[i].X > 0 {
-				agents[i].X -= 1
+			if newX > 0 {
+				newX -= 1
 			}
+		}
+
+		// Only move if the destination is white (1)
+		if pathing.IsAllowedWalk(walkableArea, newX, newY) {
+			agents[i].X = newX
+			agents[i].Y = newY
 		}
 	}
 }
@@ -107,10 +121,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.uiAgents = append(g.uiAgents, gui.Agent{X: agent.X, Y: agent.Y, Infected: agent.infected})
 	}
 	g.ui.Draw(screen, gui.State{
-		Agents:    g.uiAgents,
-		Ticks:     g.ticks,
-		Elapsed:   time.Since(g.startTime),
-		ModelName: "SINGLE-THREAD MODEL",
+		Agents:     g.uiAgents,
+		Ticks:      g.ticks,
+		Elapsed:    time.Since(g.startTime),
+		ModelName:  "SINGLE-THREAD MODEL",
+		MapVisible: g.mapVisible,
 	})
 }
 
@@ -118,44 +133,20 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return g.ui.Layout(outsideWidth, outsideHeight)
 }
 
-func LoadGrid(path string) [][]int {
-	//open map file
-	file, fail := os.Open(path)
-	if fail != nil {
-		//if failed to open
-		panic(fail)
-	}
-
-	img, err := png.Decode(file)
-
-	if err != nil {
-		//if fail to decode
-		file.Close()
-		panic(err)
-	}
-	//close when done so we dont hog memory
-	file.Close()
-	//get bounds of mask
-	bounds := img.Bounds()
-	w, h := bounds.Max.X, bounds.Max.Y
-	mapgrid := make([][]int, h)
-	const grey = 128
-	for i := 0; i < h; i++ {
-		mapgrid[i] = make([]int, w)
-		for j := 0; j < w; j++ {
-			red, green, blue, _ := img.At(j, i).RGBA()
-			//if its above or below grey, see if closer to
-			// white or black, if white we store a 1
-			if red > grey && green > grey && blue > grey {
-				mapgrid[i][j] = 1
-			}
-		}
-	}
-	return mapgrid
-}
-
 func main() {
-	ui, err := gui.New()
+	if len(os.Args) < 2 {
+		log.Fatal("usage: singlethread <agent-count>")
+	}
+
+	agentCount, err := strconv.Atoi(os.Args[1])
+	if err != nil || agentCount < 1 {
+		log.Fatal("agent-count must be a positive integer")
+	}
+
+	GridMap := "assets/Map Mask.png"
+	MapTexture := "assets/Map.png"
+	walkableSections := pathing.LoadGrid(GridMap)
+	ui, err := gui.New(MapTexture)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -164,13 +155,24 @@ func main() {
 		agents:         make([]Agent, 0, agentCount),
 		infectedAgents: make([]Agent, 0, 4),
 		startTime:      time.Now(),
+		walkableArea:   walkableSections,
 		ui:             ui,
 		uiAgents:       make([]gui.Agent, 0, agentCount),
+		mapVisible:     true,
 	}
-	for i := 0; i < agentCount; i++ {
+	for i := range agentCount {
+		var x int
+		var y int
+		for {
+			x = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
+			y = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
+			if pathing.IsAllowedWalk(walkableSections, x, y) {
+				break
+			}
+		}
 		agent := Agent{
-			X: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
-			Y: rand.Intn(gui.WorldSize - gui.AgentSize + 1),
+			X: x,
+			Y: y,
 		}
 		switch i {
 		case 10, 12, 20, 80:
