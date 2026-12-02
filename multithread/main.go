@@ -16,17 +16,18 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
-// Agent Structure with Position(X and Y) and whether they are infected or not
+// Agent represents a single individual with grid coordinates and infection status.
 type Agent struct {
 	X        int
 	Y        int
 	infected bool
 }
 
-// Game Structure with the size of the "World" (width, height) and a slice of agents that are in the game
+// Game holds the complete simulation state and implements Ebiten's Game interface.
 type Game struct {
 	agents         []Agent
 	infectedAgents []Agent
+	newlyInfected  []bool // Reusable flag buffer for parallel infection checks
 	startTime      time.Time
 	ticks          int
 	walkableArea   [][]int
@@ -43,55 +44,34 @@ func (g *Game) Update() error {
 	}
 
 	worldLimit := gui.WorldSize - gui.AgentSize
+
+	// 1. Move healthy and infected agents in parallel across CPU workers
 	moveAgents(g.agents, worldLimit, g.walkableArea)
 	moveAgents(g.infectedAgents, worldLimit, g.walkableArea)
 
-	for i := range g.infectedAgents {
-		for j := 0; j < len(g.agents); {
-			if g.infectedAgents[i].X == g.agents[j].X && g.infectedAgents[i].Y == g.agents[j].Y {
-				if rand.Intn(100) > 50 {
-					infectedAgent := g.agents[j]
-					infectedAgent.infected = true
-					g.infectedAgents = append(g.infectedAgents, infectedAgent)
+	// 2. Check collisions in parallel and apply state updates safely
+	g.checkInfections()
 
-					g.agents[j] = g.agents[len(g.agents)-1]
-					g.agents = g.agents[:len(g.agents)-1]
-					continue
-				}
-			}
-			j++
-		}
-	}
-
-	allInfected := true
-	for _, agent := range g.agents {
-		if !agent.infected {
-			allInfected = false
-			break
-		}
-	}
-
-	if allInfected {
+	// 3. Terminate once all healthy agents have been infected
+	if len(g.agents) == 0 {
 		elapsedSeconds := time.Since(g.startTime).Seconds()
 		fmt.Println(elapsedSeconds, ",", g.ticks)
 		return ebiten.Termination
 	}
+
 	return nil
 }
 
-// moveAgents moves each agent one grid position using the available CPU workers.
+// moveAgents moves each agent one grid position in parallel using disjoint slice ranges.
 func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
-	// Limit the worker count to the CPU capacity and the number of agents to move.
 	workerCount := min(runtime.GOMAXPROCS(0), len(agents))
 	if workerCount == 0 {
 		return
 	}
 
-	// Wait for every worker goroutine to finish before moving to the next update step.
 	var workers sync.WaitGroup
 	workers.Add(workerCount)
 
-	// Split the agent slice into roughly equal, non-overlapping ranges.
 	baseCount := len(agents) / workerCount
 	extraAgents := len(agents) % workerCount
 	start := 0
@@ -103,7 +83,7 @@ func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 		}
 		end := start + agentCount
 
-		// Give each worker its own random number generator to avoid concurrent RNG access.
+		// Thread-local RNG eliminates lock contention on global rand
 		rng := rand.New(rand.NewSource(rand.Int63()))
 
 		go func(start, end int, rng *rand.Rand) {
@@ -112,7 +92,6 @@ func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 				newX := agents[i].X
 				newY := agents[i].Y
 
-				// Randomly choose one of the four cardinal movement directions.
 				switch rng.Intn(4) {
 				case 0:
 					if newY < worldLimit {
@@ -132,7 +111,6 @@ func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 					}
 				}
 
-				// Apply the move only if the destination is on a walkable map section.
 				if pathing.IsAllowedWalk(walkableArea, newX, newY) {
 					agents[i].X = newX
 					agents[i].Y = newY
@@ -143,8 +121,66 @@ func moveAgents(agents []Agent, worldLimit int, walkableArea [][]int) {
 		start = end
 	}
 
-	// Wait until all ranges have been processed.
 	workers.Wait()
+}
+
+func (g *Game) checkInfections() {
+	n := len(g.agents)
+	if n == 0 || len(g.infectedAgents) == 0 {
+		return
+	}
+
+	var infectedGrid [gui.WorldSize][gui.WorldSize]bool
+	for _, inf := range g.infectedAgents {
+		infectedGrid[inf.X][inf.Y] = true
+	}
+
+	g.newlyInfected = g.newlyInfected[:n]
+	clear(g.newlyInfected)
+
+	workerCount := min(runtime.GOMAXPROCS(0), n)
+	var workers sync.WaitGroup
+	workers.Add(workerCount)
+
+	baseCount := n / workerCount
+	extraAgents := n % workerCount
+	start := 0
+
+	//Parallel collision checks
+	for worker := 0; worker < workerCount; worker++ {
+		count := baseCount
+		if worker < extraAgents {
+			count++
+		}
+		end := start + count
+		rng := rand.New(rand.NewSource(rand.Int63()))
+
+		go func(start, end int, rng *rand.Rand) {
+			defer workers.Done()
+			for j := start; j < end; j++ {
+				a := g.agents[j]
+				if infectedGrid[a.X][a.Y] && rng.Intn(100) > 50 {
+					g.newlyInfected[j] = true
+				}
+			}
+		}(start, end, rng)
+
+		start = end
+	}
+
+	workers.Wait()
+
+	//scan to safely swap-remove newly infected agents on one thread
+	for j := n - 1; j >= 0; j-- {
+		if g.newlyInfected[j] {
+			infectedAgent := g.agents[j]
+			infectedAgent.infected = true
+			g.infectedAgents = append(g.infectedAgents, infectedAgent)
+
+			g.agents[j] = g.agents[len(g.agents)-1]
+			g.agents = g.agents[:len(g.agents)-1]
+		}
+	}
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
@@ -159,7 +195,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		Agents:     g.uiAgents,
 		Ticks:      g.ticks,
 		Elapsed:    time.Since(g.startTime),
-		ModelName:  "MULTI-THREAD MODEL",
+		ModelName:  "FULL MULTI-THREAD MODEL",
 		MapVisible: g.mapVisible,
 	})
 }
@@ -186,21 +222,26 @@ func main() {
 		log.Fatal(err)
 	}
 
+	// Local RNG for fast initial spawning
+	spawnRng := rand.New(rand.NewSource(time.Now().UnixNano()))
+
 	game := &Game{
 		agents:         make([]Agent, 0, agentCount),
-		infectedAgents: make([]Agent, 0, 4),
+		infectedAgents: make([]Agent, 0, agentCount), // Pre-allocated to full capacity
+		newlyInfected:  make([]bool, agentCount),
 		startTime:      time.Now(),
 		walkableArea:   walkableSections,
 		ui:             ui,
 		uiAgents:       make([]gui.Agent, 0, agentCount),
 		mapVisible:     true,
 	}
+
 	for i := range agentCount {
 		var x int
 		var y int
 		for {
-			x = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
-			y = rand.Intn(gui.WorldSize - gui.AgentSize + 1)
+			x = spawnRng.Intn(gui.WorldSize - gui.AgentSize + 1)
+			y = spawnRng.Intn(gui.WorldSize - gui.AgentSize + 1)
 			if pathing.IsAllowedWalk(walkableSections, x, y) {
 				break
 			}
@@ -216,7 +257,7 @@ func main() {
 	}
 
 	ebiten.SetWindowSize(1280, 800)
-	ebiten.SetWindowTitle("Agent Contagion Simulation (Multi Thread)")
+	ebiten.SetWindowTitle("Agent Contagion Simulation (Full Multi Thread)")
 	if err := ebiten.RunGame(game); err != nil {
 		log.Fatal(err)
 	}
