@@ -7,11 +7,11 @@ SINGLE_RESULTS_FILE = REPO_ROOT / "testing" / "results" / "singlethread.csv"
 SINGLE_RESULTS_FILE.parent.mkdir(parents=True, exist_ok=True)
 MULTI_RESULTS_FILE = REPO_ROOT / "testing" / "results" / "multithreaded.csv"
 MULTI_RESULTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-Tests = [7000, 7500, 8000, 8500, 9000, 9500, 10000, 1500, 20000, 25000]
+Tests = [7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000, 22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000]
 
 for i in Tests:
     j = 0
-    while j < 10:
+    while j < 5:
         result = subprocess.run(
             ["go", "run", "singlethread/main.go", str(i)],
             cwd=REPO_ROOT,

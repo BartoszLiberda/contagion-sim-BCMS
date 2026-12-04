@@ -185,6 +185,8 @@ func main() {
 
 	ebiten.SetWindowSize(1280, 800)
 	ebiten.SetWindowTitle("Agent Contagion Simulation (Single Thread)")
+	ebiten.SetTPS(ebiten.SyncWithFPS)
+	ebiten.SetVsyncEnabled(false)
 	if err := ebiten.RunGame(game); err != nil {
 		log.Fatal(err)
 	}
